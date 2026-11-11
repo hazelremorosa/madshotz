@@ -535,12 +535,12 @@ const DEFAULTS = {
   // Intensity and smooth skin are opt-in: the host turns them on in Admin.
   intensityEnabled: false,
   beautyEnabled: false,
-  photoShapeEnabled: true,
+  photoShapeEnabled: false,
   frameStyleEnabled: true,
   stickersEnabled: true,
 
   customFrames: [] as CustomFrame[],
-  defaultOverlayId: "none",
+  defaultOverlayId: "film",
   guestCanChangeOverlay: true,
   guestOverlayCategories: ["Classic"] as OverlayCategory[],
 

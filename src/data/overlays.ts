@@ -795,7 +795,7 @@ export const OVERLAYS: OverlayDef[] = [
   { id: "baby-terrazzo", name: "Confetti", emoji: "🔵", category: "Baby", svg: (a, o) => wrap(a, (w, h) => terrazzo(w, h, o?.accent ?? ACCENT_BY_CATEGORY.Baby)) },
 ];
 
-export const DEFAULT_OVERLAY = OVERLAYS[0]; // None
+export const DEFAULT_OVERLAY = OVERLAYS.find((o) => o.id === "film") ?? OVERLAYS[0]; // Film
 
 export const OVERLAY_BY_ID = (id: string): OverlayDef =>
   OVERLAYS.find((o) => o.id === id) ?? OVERLAYS[0];
