@@ -14,6 +14,9 @@ export const FRAME_STYLES: FrameStyle[] = [
   { id: "mint", name: "Mint", kind: "color", bg: "#d4f3e4", base: "#d4f3e4" },
   { id: "sky", name: "Sky", kind: "color", bg: "#d9edff", base: "#d9edff" },
   { id: "lilac", name: "Lilac", kind: "color", bg: "#e9e0ff", base: "#e9e0ff" },
+  { id: "red", name: "Red", kind: "color", bg: "#c8102e", base: "#c8102e", dark: true },
+  { id: "maroon", name: "Maroon", kind: "color", bg: "#6d1020", base: "#6d1020", dark: true },
+  { id: "black", name: "Black", kind: "color", bg: "#16131a", base: "#16131a", dark: true },
 
   // ── Patterns ──
   {

@@ -1,6 +1,7 @@
 import { forwardRef, type ReactNode } from "react";
 import type { CapturedPhoto, LayoutDef, PhotoShape, Theme } from "@/types";
 import { FrameStack } from "@/components/FrameStack";
+import { FRAME_STYLES } from "@/data/frames";
 import { MiniQR } from "@/components/MiniQR";
 import { DeliveryService } from "@/lib/delivery";
 import { receiptFooter, receiptHeader, useSettings } from "@/store/settings";
@@ -62,6 +63,10 @@ export const Receipt = forwardRef<HTMLDivElement, Props>(function Receipt(
   const footer = receiptFooter(useSettings((s) => s.footerNote));
   // In event mode the frame overlay (photo template) is the masthead, so the
   // generic wordmark is hidden — kept invisible so the layout stays identical.
+  const dark = !!FRAME_STYLES.find((f) => f.bg === frameBg)?.dark;
+  const muted60 = dark ? "text-white/75" : "text-paper-ink/60";
+  const muted40 = dark ? "text-white/55" : "text-paper-ink/40";
+  const border = dark ? "border-white/40" : "border-paper-ink/30";
   const eventMode = useSettings((s) => s.designMode) !== "standard";
 
   return (
@@ -71,7 +76,10 @@ export const Receipt = forwardRef<HTMLDivElement, Props>(function Receipt(
         "paper relative mx-auto flex w-full flex-col rounded-[6px] shadow-paper [container-type:inline-size]",
         className,
       )}
-      style={{ aspectRatio: String(layout.paperAspect) }}
+      style={{
+        aspectRatio: String(layout.paperAspect),
+        ...(frameBg ? { background: frameBg } : null),
+      }}
     >
       <TearStrip side="top" />
       <TearStrip side="bottom" />
@@ -80,20 +88,19 @@ export const Receipt = forwardRef<HTMLDivElement, Props>(function Receipt(
       <div className="px-[6cqw] pt-[5cqw] text-center">
         <div
           className={cn(
-            "font-mono text-[3.2cqw] font-semibold uppercase tracking-[0.4em] text-paper-ink/60",
+            "font-mono text-[3.2cqw] font-semibold uppercase tracking-[0.4em]", muted60,
             eventMode && "invisible",
           )}
         >
           {header}
         </div>
-        <div className="mt-[2.5cqw] border-t border-dashed border-paper-ink/30" />
+        <div className={cn("mt-[2.5cqw] border-t border-dashed", border)} />
       </div>
 
       {/* Frames (with mat) */}
       <div className="min-h-0 flex-1 px-[6cqw] py-[4cqw]">
         <div
           className="h-full w-full rounded-[3.5cqw] p-[3cqw]"
-          style={frameBg ? { background: frameBg } : undefined}
         >
           <FrameStack
             layout={layout}
@@ -107,15 +114,18 @@ export const Receipt = forwardRef<HTMLDivElement, Props>(function Receipt(
 
       {/* Footer — small QR + details */}
       <div className="px-[6cqw] pb-[6cqw] text-center">
-        <div className="mb-[3cqw] border-t border-dashed border-paper-ink/30" />
+        <div className={cn("mb-[3cqw] border-t border-dashed", border)} />
         <MiniQR
           text={DeliveryService.linkFor(code)}
-          className="mx-auto h-[15cqw] w-[15cqw]"
+          className={cn(
+            "mx-auto h-[10.5cqw] w-[10.5cqw]",
+            dark && "box-content rounded-[1cqw] bg-[#fffdfa] p-[1.5cqw]",
+          )}
         />
-        <div className="mt-[2.5cqw] font-mono text-[3cqw] tracking-widest text-paper-ink/60">
+        <div className={cn("mt-[2.5cqw] font-mono text-[3cqw] tracking-widest", muted60)}>
           NO. {code} · {dateLabel}
         </div>
-        <div className="mt-[1cqw] font-mono text-[3cqw] tracking-widest text-paper-ink/40">
+        <div className={cn("mt-[1cqw] font-mono text-[3cqw] tracking-widest", muted40)}>
           {footer}
         </div>
       </div>

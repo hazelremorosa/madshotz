@@ -58,6 +58,8 @@ export interface FrameStyle {
   bg: string;
   /** Base fill color used by the canvas compositor. */
   base: string;
+  /** Dark mat: receipt text/lines flip to light and the QR gets a light plate. */
+  dark?: boolean;
   /** For emoji-tiled patterns (hearts/stars). */
   emoji?: string;
   /** For geometric patterns drawn on canvas. */

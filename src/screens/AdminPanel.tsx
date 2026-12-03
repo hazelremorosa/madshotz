@@ -48,6 +48,7 @@ import {
 import {
   clearActiveEvent,
   loadEvent,
+  stashBoothConfig,
   newEventId,
   useEvents,
   type EventRecord,
@@ -828,6 +829,10 @@ function EventsManager({ onToast }: { onToast: (msg: string) => void }) {
     if (!config.eventTitle.trim()) config.eventTitle = name.trim();
     if (!config.eventSubtitle.trim()) config.eventSubtitle = date;
     const nm = name.trim() || `${category} event`;
+    // The booth this draft started from (Standard or another event) is about
+    // to lose the live settings — keep its pre-draft config so it comes back.
+    const b = backup.current;
+    if (b && b.activeEventId !== editing.id) stashBoothConfig(b.config, b.activeEventId);
     upsertEvent({ id: editing.id, name: nm, category, date, designMode: mode, config });
     set("activeEventId", editing.id);
     set("designMode", mode);

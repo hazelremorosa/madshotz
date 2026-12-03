@@ -131,9 +131,10 @@ function drawMat(
   y: number,
   w: number,
   h: number,
+  radius = 16,
 ) {
   ctx.save();
-  pathRounded(ctx, x, y, w, h, 16, 16, 16, 16);
+  pathRounded(ctx, x, y, w, h, radius, radius, radius, radius);
   ctx.clip();
   ctx.fillStyle = style.base;
   ctx.fillRect(x, y, w, h);
@@ -245,6 +246,8 @@ export async function composeReceipt(opts: ComposeOpts): Promise<string> {
 
   ctx.fillStyle = "#fffdfa";
   ctx.fillRect(0, 0, W, H);
+  // Frame color/pattern — fills the whole strip, not just behind the photos.
+  drawMat(ctx, frameStyle, 0, 0, W, H, 0);
 
   const pad = Math.round(W * 0.06);
   const headerH = Math.round(W * 0.16);
@@ -260,13 +263,15 @@ export async function composeReceipt(opts: ComposeOpts): Promise<string> {
   const ch = matH - matPad * 2;
   const gap = Math.round(W * 0.022);
 
-  const ink = "#4a3a44";
+  const dark = !!frameStyle.dark;
+  const ink = dark ? "#fdf6ee" : "#4a3a44";
+  const muted = dark ? "rgba(253,246,238,0.75)" : "#9c8794";
   ctx.textAlign = "center";
   ctx.textBaseline = "alphabetic";
   // Subtle wordmark — the host's event name, or the house brand. Hidden in event
   // mode, where the frame overlay (photo template) is the masthead instead.
   if (!hideHeader) {
-    ctx.fillStyle = "#9c8794";
+    ctx.fillStyle = muted;
     fitText(
       ctx,
       letterspaced(receiptHeader()),
@@ -276,10 +281,7 @@ export async function composeReceipt(opts: ComposeOpts): Promise<string> {
       Math.round(W * 0.033),
     );
   }
-  dashed(ctx, pad, headerH - 10, W - pad, headerH - 10);
-
-  // Frame mat.
-  drawMat(ctx, frameStyle, matX, matY, matW, matH);
+  dashed(ctx, pad, headerH - 10, W - pad, headerH - 10, dark);
 
   // Photos (shaped).
   const rects = frameRects(layout.kind, layout.shots, cx, cy, cw, ch, gap);
@@ -353,18 +355,25 @@ export async function composeReceipt(opts: ComposeOpts): Promise<string> {
 
   // Footer — small QR + details.
   const fy = H - footerH + 6;
-  dashed(ctx, pad, fy, W - pad, fy);
+  dashed(ctx, pad, fy, W - pad, fy, dark);
   const matrix = qrMatrixSync(DeliveryService.linkFor(code));
   const n = matrix.length;
-  const qrSize = Math.round(W * 0.14);
+  const qrSize = Math.round(W * 0.098);
   const qx = Math.round((W - qrSize) / 2);
   const qy = fy + Math.round(W * 0.025);
   const cell = qrSize / n;
-  ctx.fillStyle = ink;
+  if (dark) {
+    // Light plate so the QR stays scannable on a dark strip.
+    const padQ = Math.round(qrSize * 0.07);
+    ctx.fillStyle = "#fffdfa";
+    pathRounded(ctx, qx - padQ, qy - padQ, qrSize + padQ * 2, qrSize + padQ * 2, 8, 8, 8, 8);
+    ctx.fill();
+  }
+  ctx.fillStyle = dark ? "#4a3a44" : ink;
   for (let r = 0; r < n; r++)
     for (let c = 0; c < n; c++)
       if (matrix[r][c]) ctx.fillRect(qx + c * cell, qy + r * cell, cell + 0.6, cell + 0.6);
-  ctx.fillStyle = "#9c8794";
+  ctx.fillStyle = muted;
   ctx.textAlign = "center";
   const small = Math.round(W * 0.028);
   ctx.font = `600 ${small}px ui-monospace, monospace`;
@@ -421,9 +430,10 @@ function dashed(
   y1: number,
   x2: number,
   y2: number,
+  dark = false,
 ) {
   ctx.save();
-  ctx.strokeStyle = "rgba(90,69,82,0.35)";
+  ctx.strokeStyle = dark ? "rgba(253,246,238,0.4)" : "rgba(90,69,82,0.35)";
   ctx.lineWidth = 2;
   ctx.setLineDash([8, 7]);
   ctx.beginPath();
