@@ -38,6 +38,7 @@ import {
   FRAME_MAX_DIM,
   fileToPngDataUrl,
   fileToTemplate,
+  TemplateFileError,
 } from "@/lib/image";
 import {
   DEFAULT_BRAND_SLOT,
@@ -54,6 +55,7 @@ import {
   type EventRecord,
 } from "@/store/events";
 import { composeTemplate } from "@/lib/composeTemplate";
+import { BACKUP_LOCATION, exportEventsBackup, importEventsBackup } from "@/lib/eventBackup";
 import { useFlowSteps } from "@/lib/flow";
 import {
   ARCHIVE_LOCATION,
@@ -100,9 +102,10 @@ import {
   Toggle,
 } from "@/components/admin/controls";
 import { cn } from "@/lib/cn";
+import { checkLicense, licensingEnabled, useLicense } from "@/lib/license";
 import { LogoMark } from "@/components/Logo";
 
-const APP_VERSION = "1.0.0";
+const APP_VERSION = __APP_VERSION__;
 
 /** Admin is grouped into tabs so a long list of settings stays navigable. */
 type AdminTab = "capture" | "ops" | "system" | "events";
@@ -857,6 +860,35 @@ function EventsManager({ onToast }: { onToast: (msg: string) => void }) {
     onToast("Standard Booth");
   };
 
+  // ── Backup (events are on this device only — this file is their backup) ──
+  const importRef = useRef<HTMLInputElement>(null);
+  const [backupBusy, setBackupBusy] = useState(false);
+  const exportBackup = async () => {
+    setBackupBusy(true);
+    try {
+      const { filename, events: n } = await exportEventsBackup();
+      onToast(`Saved ${n} event${n === 1 ? "" : "s"} to ${BACKUP_LOCATION} — ${filename}`);
+    } catch (e) {
+      onToast(`Couldn't export: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+  const importBackup = async (files: FileList | null) => {
+    const file = files?.[0];
+    if (importRef.current) importRef.current.value = "";
+    if (!file) return;
+    setBackupBusy(true);
+    try {
+      const { events: n, templates: t } = await importEventsBackup(file);
+      onToast(`Imported ${n} event${n === 1 ? "" : "s"} and ${t} template${t === 1 ? "" : "s"}`);
+    } catch (e) {
+      onToast(e instanceof Error ? e.message : "Couldn't import that file");
+    } finally {
+      setBackupBusy(false);
+    }
+  };
+
   // ── Editor ──
   if (editing) {
     const mode = designMode === "overlay" ? "overlay" : "template";
@@ -1003,6 +1035,27 @@ function EventsManager({ onToast }: { onToast: (msg: string) => void }) {
           No events yet — create one to get started.
         </p>
       )}
+
+      <Row
+        label="Backup"
+        hint={`Events are saved on this tablet only. Export them to a file (${BACKUP_LOCATION}) before reinstalling the app or switching tablets, then import it there.`}
+        stacked
+      >
+        <input
+          ref={importRef}
+          type="file"
+          hidden
+          onChange={(e) => void importBackup(e.target.files)}
+        />
+        <div className="flex gap-2">
+          <SmallButton onClick={() => void exportBackup()} disabled={backupBusy || events.length === 0}>
+            Export events
+          </SmallButton>
+          <SmallButton onClick={() => importRef.current?.click()} disabled={backupBusy}>
+            Import events
+          </SmallButton>
+        </div>
+      </Row>
     </Section>
   );
 }
@@ -1979,8 +2032,13 @@ function EventTemplateSection({
       set("eventTemplateId", id);
       setEditingId(id);
       onToast("Template added — now mark the photo boxes");
-    } catch {
-      onToast("Couldn't read that image");
+    } catch (e) {
+      console.error("[Mad Shots] template upload failed", e);
+      onToast(
+        e instanceof TemplateFileError
+          ? e.message
+          : `Couldn't add that template: ${e instanceof Error ? e.message : String(e)}`,
+      );
     } finally {
       setBusy(false);
       if (inputRef.current) inputRef.current.value = "";
@@ -2430,7 +2488,48 @@ function StatusSection({ onToast }: { onToast: (msg: string) => void }) {
         ok={wakeLockSupported()}
       />
       <StatusRow label="Version" value={APP_VERSION} ok />
+      <LicenseRows onToast={onToast} />
     </Section>
+  );
+}
+
+/** Device ID + remote-disable state, so the operator can read the ID to the owner. */
+function LicenseRows({ onToast }: { onToast: (msg: string) => void }) {
+  const deviceId = useLicense((s) => s.deviceId);
+  const disabled = useLicense((s) => s.disabled);
+  const checkedAt = useLicense((s) => s.checkedAt);
+  const checking = useLicense((s) => s.checking);
+  const lastError = useLicense((s) => s.lastError);
+  if (!licensingEnabled) return null;
+  return (
+    <>
+      <StatusRow
+        label="License"
+        value={
+          disabled
+            ? "Disabled"
+            : checkedAt
+              ? `Active · checked ${new Date(checkedAt).toLocaleString()}`
+              : lastError
+                ? "Active · not checked yet (offline)"
+                : "Active"
+        }
+        ok={!disabled}
+      />
+      <Row label="Device ID" hint="Give this to Mad Shots support if asked.">
+        <div className="flex items-center gap-2">
+          <span className="select-all break-all font-mono text-xs">{deviceId ?? "…"}</span>
+          <SmallButton
+            tone="brand"
+            onClick={() => {
+              void checkLicense().then(() => onToast("License checked"));
+            }}
+          >
+            {checking ? "Checking…" : "Check now"}
+          </SmallButton>
+        </div>
+      </Row>
+    </>
   );
 }
 

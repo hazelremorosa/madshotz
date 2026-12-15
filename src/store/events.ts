@@ -2,7 +2,7 @@ import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import type { BoothConfig } from "@/store/settings";
 import { useSettings, snapshotConfig } from "@/store/settings";
-import { cloudList, cloudPut, cloudRemove } from "@/lib/cloudStore";
+import { deviceStorage } from "@/lib/settingsStorage";
 
 /**
  * Events are the unit administrators create, manage and launch. Each one bundles
@@ -10,12 +10,13 @@ import { cloudList, cloudPut, cloudRemove } from "@/lib/cloudStore";
  * (a designed template or the frame-overlay system). Loading an event applies
  * its config to the live booth and marks it active — only one at a time.
  *
- * Events can carry uploaded assets, so they live in their OWN localStorage key
- * (never the settings blob) with a quota-guarded writer, like the templates.
+ * Events are kept ON THIS DEVICE ONLY — in IndexedDB, under their own key
+ * (never the settings blob), like the templates. Nothing is sent to the cloud:
+ * the list loads from the tablet at startup, works offline, and is backed up
+ * only by the Admin "Export events" file (`src/lib/eventBackup.ts`).
  */
 
 export const EVENTS_KEY = "madshots.events.v1";
-export const MAX_EVENTS = 24;
 
 export interface EventRecord {
   id: string;
@@ -28,7 +29,7 @@ export interface EventRecord {
   designMode: "template" | "overlay";
   /** Full booth config re-applied when the event is loaded. */
   config: BoothConfig;
-  /** Last local save (ms) — lets a newer local copy beat a stale cloud one. */
+  /** Last save (ms). */
   updatedAt?: number;
 }
 
@@ -39,21 +40,9 @@ export function newEventId(): string {
   return `ev_${Date.now().toString(36)}_${seq}`;
 }
 
-const guardedStorage = {
-  getItem: (name: string) => localStorage.getItem(name),
-  setItem: (name: string, value: string) => {
-    try {
-      localStorage.setItem(name, value);
-    } catch {
-      /* out of space — keep in-memory state, just don't persist */
-    }
-  },
-  removeItem: (name: string) => localStorage.removeItem(name),
-};
-
 interface EventsState {
   events: EventRecord[];
-  /** Inserts (newest first, capped) or replaces the event with this id. */
+  /** Inserts (newest first) or replaces the event with this id. */
   upsertEvent: (rec: EventRecord) => void;
   removeEvent: (id: string) => void;
 }
@@ -67,36 +56,26 @@ export const useEvents = create<EventsState>()(
         set((s) =>
           s.events.some((e) => e.id === rec.id)
             ? { events: s.events.map((e) => (e.id === rec.id ? rec : e)) }
-            : { events: [rec, ...s.events].slice(0, MAX_EVENTS) },
+            : { events: [rec, ...s.events] }, // no cap: this device copy is the only one
         );
-        // Durable cloud copy so the list is available on every kiosk.
-        void cloudPut("events", rec.id, rec);
       },
       removeEvent: (id) => {
         set((s) => ({ events: s.events.filter((e) => e.id !== id) }));
-        void cloudRemove("events", id);
       },
     }),
-    { name: EVENTS_KEY, storage: createJSONStorage(() => guardedStorage) },
+    { name: EVENTS_KEY, storage: createJSONStorage(() => deviceStorage) },
   ),
 );
 
-/** Pulls the events list from the cloud into the store (cloud wins). */
-export async function hydrateEvents(): Promise<void> {
-  const cloud = await cloudList<EventRecord>("events");
-  if (!cloud) return;
-  // Cloud wins, except where this kiosk holds a newer save (e.g. settings kept
-  // on an event switch while offline) — keep that one and re-push it.
-  const local = new Map(useEvents.getState().events.map((e) => [e.id, e]));
-  const merged = cloud.map((c) => {
-    const l = local.get(c.id);
-    if (l && (l.updatedAt ?? 0) > (c.updatedAt ?? 0)) {
-      void cloudPut("events", l.id, l);
-      return l;
-    }
-    return c;
+/** Resolves once the saved events have been read from the device. */
+export function eventsLoaded(): Promise<void> {
+  if (useEvents.persist.hasHydrated()) return Promise.resolve();
+  return new Promise((resolve) => {
+    const unsub = useEvents.persist.onFinishHydration(() => {
+      unsub();
+      resolve();
+    });
   });
-  useEvents.setState({ events: merged.slice(0, MAX_EVENTS) });
 }
 
 /** The currently loaded event, or undefined for the Standard Booth. */

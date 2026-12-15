@@ -18,6 +18,7 @@ import android.os.Environment
 import android.print.PrintAttributes
 import android.print.PrintManager
 import android.provider.MediaStore
+import android.provider.Settings
 import android.util.Base64
 import android.view.WindowManager
 import android.webkit.WebView
@@ -140,6 +141,24 @@ class BoothPlugin(private val activity: Activity) : Plugin(activity) {
     }
   }
 
+  // ── Device identity (licensing) ──────────────────────────────────────────
+
+  /**
+   * A stable ID for this install, for the remote disable list.
+   *
+   * ANDROID_ID (Android 8+) is unique per signing key, user and device, and —
+   * unlike anything the app could generate and store — survives uninstalling,
+   * reinstalling and clearing app data. Only a factory reset changes it.
+   */
+  @Command
+  fun deviceInfo(invoke: Invoke) {
+    val androidId = Settings.Secure.getString(activity.contentResolver, Settings.Secure.ANDROID_ID)
+    val res = JSObject()
+    res.put("id", if (androidId.isNullOrBlank()) null else "and-$androidId")
+    res.put("model", "${Build.MANUFACTURER} ${Build.MODEL}".trim())
+    invoke.resolve(res)
+  }
+
   // ── Saving to the gallery ────────────────────────────────────────────────
 
   @Command
@@ -194,6 +213,64 @@ class BoothPlugin(private val activity: Activity) : Plugin(activity) {
       invoke.resolve(JSObject().put("uri", uri))
     } catch (e: Exception) {
       invoke.reject("Could not save the photo: ${e.message}")
+    }
+  }
+
+  // ── Saving a file to Downloads (events backup) ───────────────────────────
+
+  @Command
+  fun saveFile(invoke: Invoke) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+      getPermissionState("storage") != PermissionState.GRANTED
+    ) {
+      requestPermissionForAlias("storage", invoke, "storagePermissionForFile")
+      return
+    }
+    io.execute { writeDownload(invoke) }
+  }
+
+  @PermissionCallback
+  private fun storagePermissionForFile(invoke: Invoke) {
+    if (getPermissionState("storage") == PermissionState.GRANTED) io.execute { writeDownload(invoke) }
+    else invoke.reject("Storage permission denied — the backup can't be saved to this tablet.")
+  }
+
+  /** Writes base64 `data` to Download/Mad Shots/`filename`. Resolves `{ uri }`. */
+  private fun writeDownload(invoke: Invoke) {
+    try {
+      val args = invoke.getArgs()
+      val bytes = Base64.decode(args.getString("data"), Base64.DEFAULT)
+      val mime = args.optString("mime", "application/octet-stream")
+      val name = args.optString("filename", "mad-shots-${System.currentTimeMillis()}")
+
+      val uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val resolver = activity.contentResolver
+        val values = ContentValues().apply {
+          put(MediaStore.Downloads.DISPLAY_NAME, name)
+          put(MediaStore.Downloads.MIME_TYPE, mime)
+          put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/$ALBUM")
+          put(MediaStore.Downloads.IS_PENDING, 1)
+        }
+        val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+          ?: throw IllegalStateException("Downloads refused a new file")
+        resolver.openOutputStream(uri)?.use { it.write(bytes) }
+          ?: throw IllegalStateException("Could not open the new file for writing")
+        values.clear()
+        values.put(MediaStore.Downloads.IS_PENDING, 0)
+        resolver.update(uri, values, null, null)
+        uri.toString()
+      } else {
+        @Suppress("DEPRECATION")
+        val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), ALBUM)
+        dir.mkdirs()
+        val file = File(dir, name)
+        file.writeBytes(bytes)
+        MediaScannerConnection.scanFile(activity, arrayOf(file.absolutePath), arrayOf(mime), null)
+        Uri.fromFile(file).toString()
+      }
+      invoke.resolve(JSObject().put("uri", uri))
+    } catch (e: Exception) {
+      invoke.reject("Could not save the file: ${e.message}")
     }
   }
 

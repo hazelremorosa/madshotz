@@ -1,11 +1,10 @@
 import { useEffect } from "react";
 import { motion, type Variants } from "framer-motion";
 import { useSession } from "@/store/session";
-import { applyPalette } from "@/store/settings";
-import { hydrateEvents } from "@/store/events";
-import { hydrateTemplates } from "@/store/templates";
+import { applyPalette, settingsLoaded, useSettings } from "@/store/settings";
 import { hydrateWelcome } from "@/store/welcome";
 import { startUploadRetry } from "@/lib/delivery";
+import { startLicenseChecks } from "@/lib/license";
 import { usePrinter } from "@/lib/print/engine";
 import { useUploadQueue } from "@/lib/uploadQueue";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
@@ -14,6 +13,7 @@ import { useIdleReset } from "@/hooks/useIdleReset";
 import { useKioskLockdown } from "@/hooks/useKioskLockdown";
 import { AdminRoot } from "@/components/admin/AdminRoot";
 import { KioskFrame } from "@/components/shell/KioskFrame";
+import { LicenseLock } from "@/components/shell/LicenseLock";
 import type { ScreenId } from "@/types";
 
 import { AmbientBackground } from "@/components/shell/AmbientBackground";
@@ -77,16 +77,16 @@ export default function App() {
   useKioskLockdown();
 
   // Paint the host's Admin palette (if any) on first paint, not just on reset.
+  //
+  // Settings load from IndexedDB asynchronously, so on the first render the
+  // saved palette isn't in yet and this paints the default. Depending on the
+  // palette settings themselves repaints the moment they arrive (and whenever
+  // an event load or Admin changes them).
+  const brandPresetId = useSettings((s) => s.brandPresetId);
+  const gradientButtons = useSettings((s) => s.gradientButtons);
   useEffect(() => {
-    applyPalette(theme);
-  }, [theme]);
-
-  // Pull the shared events + templates from the cloud so this kiosk sees the
-  // same list as every other one (local cache shows instantly meanwhile).
-  useEffect(() => {
-    void hydrateEvents();
-    void hydrateTemplates();
-  }, []);
+    applyPalette(theme, brandPresetId);
+  }, [theme, brandPresetId, gradientButtons]);
 
   // Read the host's welcome artwork out of IndexedDB. Boot holds for 1.9s
   // before Welcome, so this lands well before anyone sees the attract screen.
@@ -100,11 +100,18 @@ export default function App() {
     startUploadRetry();
   }, []);
 
+  // Remote disable: check this device in at boot, then every couple of hours.
+  // Waits for saved settings so the check-in carries the real event name.
+  useEffect(() => {
+    void settingsLoaded().then(startLicenseChecks);
+  }, []);
+
   // Check on the chosen printer at boot, so Admin opens with its real state
   // (online, paper, ink) rather than a blank. Never throws; does nothing when
   // no printer is set.
+  // Waits for saved settings first, or it would see "no printer chosen".
   useEffect(() => {
-    void usePrinter.getState().refreshHealth();
+    void settingsLoaded().then(() => usePrinter.getState().refreshHealth());
   }, []);
 
   const Screen = SCREENS[screen];
@@ -159,6 +166,9 @@ export default function App() {
         </button>
 
         <RippleLayer />
+
+        {/* Shown only between guests, and only if the owner disabled this device. */}
+        <LicenseLock />
 
         {/* Hidden admin entry + the panel itself (renders above everything). */}
         <AdminRoot />

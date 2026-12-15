@@ -2,16 +2,17 @@ import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import type { EventTemplate, LayoutDef, TemplateSlot } from "@/types";
 import { useSettings } from "@/store/settings";
-import { cloudList, cloudPut, cloudRemove } from "@/lib/cloudStore";
+import { deviceStorage } from "@/lib/settingsStorage";
 
 /**
  * Host-uploaded designed event templates (wedding cards, etc.). They carry large
- * images, so they live in their OWN localStorage key — never the main settings
- * blob — and writes are quota-guarded (a full tray just stops persisting rather
- * than throwing and corrupting the live config).
+ * images, so they live in their OWN key — never the main settings blob — in
+ * IndexedDB, ON THIS DEVICE ONLY (no cloud copy), like the events they belong
+ * to. IndexedDB has room for full 300 dpi designs; localStorage's ~5 MB didn't.
  */
 
 export const TEMPLATES_KEY = "madshots.templates.v1";
+/** Templates per event (Admin enforces it before an upload; nothing is dropped). */
 export const MAX_TEMPLATES = 8;
 
 /** Default positions for the branding + QR (fractions of the design). */
@@ -24,37 +25,9 @@ function templateId(): string {
   return `tpl_${Date.now().toString(36)}_${seq}`;
 }
 
-// Templates change on every slot drag, so debounce the (large) cloud writes.
-const syncTimers = new Map<string, ReturnType<typeof setTimeout>>();
-function scheduleCloudSync(id: string) {
-  const prev = syncTimers.get(id);
-  if (prev) clearTimeout(prev);
-  syncTimers.set(
-    id,
-    setTimeout(() => {
-      syncTimers.delete(id);
-      const t = useTemplates.getState().templates.find((x) => x.id === id);
-      if (t) void cloudPut("templates", id, t);
-    }, 800),
-  );
-}
-
-// Swallows QuotaExceededError so a too-big tray degrades gracefully.
-const guardedStorage = {
-  getItem: (name: string) => localStorage.getItem(name),
-  setItem: (name: string, value: string) => {
-    try {
-      localStorage.setItem(name, value);
-    } catch {
-      /* out of space — keep the in-memory state, just don't persist */
-    }
-  },
-  removeItem: (name: string) => localStorage.removeItem(name),
-};
-
 interface TemplatesState {
   templates: EventTemplate[];
-  /** Adds a template (newest first, capped) and returns its new id. */
+  /** Adds a template (newest first) and returns its new id. */
   addTemplate: (t: Omit<EventTemplate, "id">) => string;
   updateTemplate: (id: string, patch: Partial<Omit<EventTemplate, "id">>) => void;
   setSlots: (id: string, slots: TemplateSlot[]) => void;
@@ -70,41 +43,40 @@ export const useTemplates = create<TemplatesState>()(
       addTemplate: (t) => {
         const id = templateId();
         const rec = { ...t, id };
-        set((s) => ({ templates: [rec, ...s.templates].slice(0, MAX_TEMPLATES) }));
-        void cloudPut("templates", id, rec);
+        // No global cap: trimming the list would silently delete another
+        // event's design, and this device copy is the only one.
+        set((s) => ({ templates: [rec, ...s.templates] }));
         return id;
       },
       updateTemplate: (id, patch) => {
         set((s) => ({
           templates: s.templates.map((x) => (x.id === id ? { ...x, ...patch } : x)),
         }));
-        scheduleCloudSync(id);
       },
       setSlots: (id, slots) => {
         set((s) => ({
           templates: s.templates.map((x) => (x.id === id ? { ...x, slots } : x)),
         }));
-        scheduleCloudSync(id);
       },
       removeTemplate: (id) => {
         set((s) => ({ templates: s.templates.filter((x) => x.id !== id) }));
-        void cloudRemove("templates", id);
       },
       removeTemplatesForEvent: (eventId) =>
-        set((s) => {
-          const doomed = s.templates.filter((x) => x.eventId === eventId);
-          doomed.forEach((t) => void cloudRemove("templates", t.id));
-          return { templates: s.templates.filter((x) => x.eventId !== eventId) };
-        }),
+        set((s) => ({ templates: s.templates.filter((x) => x.eventId !== eventId) })),
     }),
-    { name: TEMPLATES_KEY, storage: createJSONStorage(() => guardedStorage) },
+    { name: TEMPLATES_KEY, storage: createJSONStorage(() => deviceStorage) },
   ),
 );
 
-/** Pulls all templates from the cloud into the store (cloud wins). */
-export async function hydrateTemplates(): Promise<void> {
-  const cloud = await cloudList<EventTemplate>("templates");
-  if (cloud) useTemplates.setState({ templates: cloud });
+/** Resolves once the saved templates have been read from the device. */
+export function templatesLoaded(): Promise<void> {
+  if (useTemplates.persist.hasHydrated()) return Promise.resolve();
+  return new Promise((resolve) => {
+    const unsub = useTemplates.persist.onFinishHydration(() => {
+      unsub();
+      resolve();
+    });
+  });
 }
 
 /** Look up a template by id (safe outside React). */

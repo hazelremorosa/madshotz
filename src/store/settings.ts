@@ -411,6 +411,12 @@ export interface SettingsState {
   printTwoUp: boolean;
   /** Unprinted border in mm (ignored when printing borderless). */
   printMarginMm: number;
+  /**
+   * Photo-printer sheets: the picture is shrunk (aspect kept) to stay this far
+   * inside every edge, borderless or not — printers over-scan or can't reach
+   * the edge, and that used to cut the frame's border off.
+   */
+  printSafeMm: number;
 
   // Photo (IPP) printers
   printBorderless: boolean;
@@ -578,6 +584,7 @@ const DEFAULTS = {
   printRotate: "auto" as PrintRotate,
   printTwoUp: true,
   printMarginMm: 2,
+  printSafeMm: 4,
 
   // Borderless is what guests expect from a photo print; it's only applied
   // when the printer reports it can do it.
@@ -815,6 +822,21 @@ export const useSettings = create<SettingsState>()(
     },
   ),
 );
+
+/**
+ * Resolves once the saved settings have been read from IndexedDB. Until then
+ * the store holds DEFAULTS, so anything run once at startup that reads a saved
+ * setting (palette, printer, event name…) must wait for this first.
+ */
+export function settingsLoaded(): Promise<void> {
+  if (useSettings.persist.hasHydrated()) return Promise.resolve();
+  return new Promise((resolve) => {
+    const unsub = useSettings.persist.onFinishHydration(() => {
+      unsub();
+      resolve();
+    });
+  });
+}
 
 /**
  * Settings from the WebUSB/Web Bluetooth printer stack, replaced by

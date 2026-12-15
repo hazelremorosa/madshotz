@@ -103,3 +103,73 @@ try {
 } catch {
   /* unsupported */
 }
+
+/**
+ * IndexedDB-only storage for the big admin data — events and their uploaded
+ * templates. These never leave the device (no cloud copy), so IndexedDB is
+ * their one home: it has room for full-resolution designs, where localStorage
+ * caps the whole origin at ~5 MB.
+ *
+ * Unlike `settingsStorage` there's no localStorage mirror — a multi-MB mirror
+ * would only eat the quota the settings mirror needs. localStorage is read
+ * once as the migration source (data saved before the move), and that old copy
+ * is dropped after the first successful IndexedDB write. If IndexedDB itself is
+ * unavailable, localStorage is the fallback.
+ *
+ * Writes are refused until that key's first read has finished. zustand's
+ * persist saves on every state change, even one made before the async load
+ * lands, and with no cloud copy to fall back on, an empty pre-load list
+ * written over the saved one would wipe every event for good.
+ */
+const loadedKeys = new Set<string>();
+
+export const deviceStorage: StateStorage = {
+  getItem: async (name) => {
+    try {
+      try {
+        const v = await idbGet(name);
+        if (v != null) return v;
+      } catch {
+        /* IndexedDB unavailable — fall through to localStorage */
+      }
+      try {
+        return localStorage.getItem(name); // pre-IndexedDB data, migrated on next write
+      } catch {
+        return null;
+      }
+    } finally {
+      loadedKeys.add(name);
+    }
+  },
+  setItem: async (name, value) => {
+    if (!loadedKeys.has(name)) return; // not loaded yet — never overwrite saved data
+    try {
+      await idbSet(name, value);
+    } catch (e) {
+      console.error("device storage: IndexedDB write failed", e);
+      try {
+        localStorage.setItem(name, value);
+      } catch {
+        /* over quota too — keep the in-memory state */
+      }
+      return;
+    }
+    try {
+      localStorage.removeItem(name); // migrated — free the old copy
+    } catch {
+      /* ignore */
+    }
+  },
+  removeItem: async (name) => {
+    try {
+      await idbDel(name);
+    } catch {
+      /* ignore */
+    }
+    try {
+      localStorage.removeItem(name);
+    } catch {
+      /* ignore */
+    }
+  },
+};

@@ -10,6 +10,12 @@ export interface PageSpec {
   /** 0 for a continuous roll: the page is as tall as the photo needs. */
   heightPx: number;
   marginPx: number;
+  /**
+   * Sheets in "fit" (and two-up): the picture is scaled down, aspect kept, to
+   * stay at least this far inside every paper edge — what the printer can't
+   * reach or over-scans in borderless mode. Ignored for rolls and "fill".
+   */
+  safePx?: number;
   /** "fit" letterboxes on white; "fill" covers the page and crops the overflow. */
   fit: PrintFit;
   /** "auto" turns the photo a quarter when that uses more of the page. */
@@ -44,15 +50,6 @@ function coverage(imgW: number, imgH: number, slot: Slot): number {
   return (imgW * s * imgH * s) / (slot.w * slot.h);
 }
 
-/**
- * Two-up sheets: each strip is drawn at this fraction of its half-sheet, centred.
- * Photo printers' "borderless" mode over-scans the page by a millimetre or two,
- * and that used to shave the outer edge of the frame off the strips. A uniform
- * scale keeps the strip's proportions; the sliver of white it leaves is trimmed
- * with the cut down the middle.
- */
-const TWO_UP_SAFE = 0.97;
-
 export async function renderPage(
   src: string,
   spec: PageSpec,
@@ -60,13 +57,21 @@ export async function renderPage(
   const img = await loadImage(src);
   const iw = img.naturalWidth || img.width;
   const ih = img.naturalHeight || img.height;
-  // Two strips share one sheet and are cut apart, so the sheet is split into
-  // exact halves; a page margin would squash them off their 2×6" shape.
-  const m = spec.twoUp ? 0 : Math.max(0, Math.round(spec.marginPx));
   const W = Math.round(spec.widthPx);
   const continuous = spec.heightPx <= 0;
+  const fill = spec.fit === "fill" && !continuous && !spec.twoUp;
+  // The picture is contained (uniform scale) in its slot, so an edge inset only
+  // shrinks it — the composite, and a two-up strip's 2×6" shape, keep their
+  // proportions.
+  const margin = Math.max(0, Math.round(spec.marginPx));
+  const safe = continuous || fill ? 0 : Math.max(0, Math.round(spec.safePx ?? 0));
+  const m = Math.max(margin, safe);
   const cols = spec.twoUp ? 2 : 1;
-  const slotW = (W - m * 2) / cols;
+  // Two-up: a white gutter as wide as the safe edge straddles the cut line, so
+  // after cutting down the middle each strip keeps half of it on its inner side
+  // and a slightly-off cut can't shave the strip's border.
+  const gutter = spec.twoUp ? safe : 0;
+  const slotW = (W - m * 2 - gutter * (cols - 1)) / cols;
 
   // A roll grows to fit the photo; no rotation, since the width is the head's.
   let quarter = false;
@@ -100,11 +105,15 @@ export async function renderPage(
   const ph = quarter ? iw : ih;
 
   for (let c = 0; c < cols; c++) {
-    const slot: Slot = { x: m + c * slotW, y: m, w: slotW, h: H - m * 2 };
-    const scale =
-      spec.fit === "fill" && !continuous && !spec.twoUp
-        ? Math.max(slot.w / pw, slot.h / ph)
-        : Math.min(slot.w / pw, slot.h / ph) * (spec.twoUp ? TWO_UP_SAFE : 1);
+    const slot: Slot = {
+      x: m + c * (slotW + gutter),
+      y: m,
+      w: slotW,
+      h: H - m * 2,
+    };
+    const scale = fill
+      ? Math.max(slot.w / pw, slot.h / ph)
+      : Math.min(slot.w / pw, slot.h / ph);
     const dw = pw * scale;
     const dh = ph * scale;
 

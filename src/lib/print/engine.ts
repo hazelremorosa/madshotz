@@ -166,6 +166,8 @@ async function layoutFor(dataUrl: string, printer: SavedPrinter, paper: Paper) {
     widthPx,
     heightPx: paper.heightMm > 0 ? px(paper.heightMm) : 0,
     marginPx: borderless ? 0 : px(s.printMarginMm),
+    // Rolls and labels are already sized to the printable width.
+    safePx: thermal ? 0 : px(Math.max(0, s.printSafeMm ?? 0)),
     fit: s.printFit,
     rotate: s.printRotate,
     twoUp: twoUpActive(),

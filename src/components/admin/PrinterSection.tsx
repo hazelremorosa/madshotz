@@ -601,6 +601,22 @@ function PaperSettings() {
           disabled={!s.printCopiesGuestEnabled}
         />
       </Row>
+      {photo && (
+        <Row
+          label="Safe edge"
+          hint="Shrinks the picture (same shape) to stay this far from every paper edge, so the frame's border always prints. Two-per-sheet strips also get this gap down the cut line. Raise it if borders still get cut; 0 prints to the edge."
+        >
+          <NumberField
+            label="Safe edge"
+            value={s.printSafeMm}
+            onChange={(v) => set("printSafeMm", v)}
+            min={0}
+            max={10}
+            step={0.5}
+            suffix="mm"
+          />
+        </Row>
+      )}
       {!borderlessOn && (
         <Row label="Margin" hint="White border kept clear of the paper edge.">
           <NumberField
@@ -744,6 +760,7 @@ function PrintPreview() {
     s.printRotate,
     s.printTwoUp,
     s.printMarginMm,
+    s.printSafeMm,
     s.printBorderless,
     s.ditherMode,
     s.printContrast,

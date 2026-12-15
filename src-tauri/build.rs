@@ -7,8 +7,11 @@ const BOOTH_COMMANDS: &[&str] = &[
   // Kiosk
   "set_immersive",
   "set_keep_awake",
+  // Licensing (src/lib/license.ts)
+  "device_info",
   // Output
   "save_image",
+  "save_file",
   "print_image",
   // Printing (src/lib/print)
   "printer_discover",
