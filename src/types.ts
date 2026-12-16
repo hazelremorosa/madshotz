@@ -98,10 +98,25 @@ export interface PlacedItem {
   z: number;
 }
 
+/**
+ * How a guest framed a photo inside its print box (Preview → Adjust photos).
+ * The photo always fills the box; `zoom` enlarges it beyond that (1 = just
+ * filling it) and `x`/`y` pick which part shows, from 0 (left/top edge) to 1
+ * (right/bottom edge) of what's left over. Absent = zoom 1, centred — exactly
+ * the framing the booth used before guests could adjust it.
+ */
+export interface PhotoCrop {
+  zoom: number;
+  x: number;
+  y: number;
+}
+
 export interface CapturedPhoto {
   id: string;
   /** JPEG data URL, already un-mirrored for the composite. */
   dataUrl: string;
+  /** The guest's zoom/position in its box; a retake starts fresh. */
+  crop?: PhotoCrop;
 }
 
 /** A photo hole on a designed template — fractions (0..1) of the template canvas. */

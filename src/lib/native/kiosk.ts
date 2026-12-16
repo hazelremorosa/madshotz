@@ -26,6 +26,18 @@ export async function nativeSetImmersive(enabled: boolean): Promise<boolean> {
   }
 }
 
+/** Portrait / landscape (either way up), or follow the tablet's auto-rotate. */
+export async function nativeSetOrientation(
+  mode: "portrait" | "landscape" | "auto",
+): Promise<boolean> {
+  try {
+    await native("set_orientation", { mode });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function nativeSetKeepAwake(enabled: boolean): Promise<boolean> {
   if (awake === enabled) return true;
   try {

@@ -2,6 +2,7 @@ import { motion } from "framer-motion";
 import type { CapturedPhoto, LayoutDef, PhotoShape } from "@/types";
 import { shapeRadius } from "@/data/frames";
 import { cn } from "@/lib/cn";
+import { cropImgStyle } from "@/lib/photoCrop";
 
 interface Props {
   layout: LayoutDef;
@@ -48,8 +49,11 @@ function Cell({
           src={photo.dataUrl}
           alt=""
           draggable={false}
-          className="h-full w-full object-cover"
-          style={{ filter: filterCss === "none" ? undefined : filterCss }}
+          // Same framing as the print (zoom/position from Adjust photos).
+          style={{
+            ...cropImgStyle(photo.crop),
+            filter: filterCss === "none" ? undefined : filterCss,
+          }}
         />
       ) : (
         <div className="flex h-full w-full items-center justify-center">

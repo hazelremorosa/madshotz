@@ -2,6 +2,7 @@ import { create } from "zustand";
 import type {
   CapturedPhoto,
   LayoutDef,
+  PhotoCrop,
   PhotoShape,
   PlacedItem,
   ScreenId,
@@ -80,6 +81,8 @@ export interface SessionState {
   setCopies: (n: number) => void;
 
   addPhoto: (dataUrl: string) => void;
+  /** Saves (or with null, clears) how the guest framed one photo in its box. */
+  setPhotoCrop: (index: number, crop: PhotoCrop | null) => void;
   beginRetake: (index: number) => void;
 
   addItem: (item: Omit<PlacedItem, "id" | "z">) => void;
@@ -165,6 +168,15 @@ export const useSession = create<SessionState>((set, get) => ({
     }
     if (photos.length >= layout.shots) return;
     set({ photos: [...photos, { id: uid(), dataUrl }] });
+  },
+
+  setPhotoCrop: (index, crop) => {
+    const { photos } = get();
+    if (!photos[index]) return;
+    const next = photos.slice();
+    const { crop: _old, ...rest } = photos[index];
+    next[index] = crop ? { ...rest, crop } : rest;
+    set({ photos: next });
   },
 
   beginRetake: (index) => set({ retakeIndex: index }),

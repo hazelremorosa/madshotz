@@ -8,6 +8,8 @@ import { cn } from "@/lib/cn";
 
 interface Props {
   image: string;
+  /** Width ÷ height of the design image (slots are fractions of it). */
+  aspect: number;
   slots: TemplateSlot[];
   brandSlot: TemplateSlot;
   qrSlot: TemplateSlot;
@@ -23,6 +25,45 @@ const clamp = (v: number, lo: number, hi: number) =>
 
 const MIN = 0.05;
 
+/**
+ * Guest photos are captured square (`useCamera().capture` in lib/camera.ts).
+ * A box much wider or taller than that crops a lot of every photo away, so the
+ * editor flags it.
+ */
+const PHOTO_ASPECT = 1;
+/** How far a box's shape may drift from the photo's before it's flagged. */
+const SHAPE_TOLERANCE = 1.3;
+
+/** Width ÷ height of a slot in real pixels of the design. */
+const slotAspect = (s: TemplateSlot, aspect: number) => (s.w / s.h) * aspect;
+
+function shapeWarning(s: TemplateSlot, aspect: number): "wide" | "tall" | null {
+  const r = slotAspect(s, aspect) / PHOTO_ASPECT;
+  if (r > SHAPE_TOLERANCE) return "wide";
+  if (r < 1 / SHAPE_TOLERANCE) return "tall";
+  return null;
+}
+
+/** The same box reshaped to the photo's shape, keeping its centre and staying on the design. */
+function squared(s: TemplateSlot, aspect: number): TemplateSlot {
+  const cx = s.x + s.w / 2;
+  const cy = s.y + s.h / 2;
+  // Keep the shorter side (in pixels) and shrink the longer one to match.
+  let w = s.w;
+  let h = s.h;
+  // Pixel shape is (w / h) * aspect; solve for the side being changed.
+  if (slotAspect(s, aspect) > PHOTO_ASPECT) w = (PHOTO_ASPECT * h) / aspect;
+  else h = (w * aspect) / PHOTO_ASPECT;
+  w = Math.min(w, 1);
+  h = Math.min(h, 1);
+  return {
+    x: clamp(cx - w / 2, 0, 1 - w),
+    y: clamp(cy - h / 2, 0, 1 - h),
+    w,
+    h,
+  };
+}
+
 type Target = number | "brand" | "qr";
 type Action =
   | { type: "move"; px: number; py: number; ox: number; oy: number }
@@ -35,6 +76,7 @@ type Action =
  */
 export function TemplateSlotEditor({
   image,
+  aspect,
   slots,
   brandSlot,
   qrSlot,
@@ -173,9 +215,19 @@ export function TemplateSlotEditor({
             i,
             s,
             sel === i,
-            <span className="absolute left-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-[rgb(var(--brand-a))] text-[11px] font-bold text-white shadow">
-              {i + 1}
-            </span>,
+            <>
+              <span className="absolute left-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-[rgb(var(--brand-a))] text-[11px] font-bold text-white shadow">
+                {i + 1}
+              </span>
+              {shapeWarning(s, aspect) && (
+                <span
+                  className="pointer-events-none absolute bottom-1 left-1 flex h-5 w-5 items-center justify-center rounded-full bg-amber-400 text-[11px] font-bold text-cocoa shadow"
+                  aria-label="Box shape doesn't match the photo"
+                >
+                  ⚠
+                </span>
+              )}
+            </>,
             sel === i
               ? "border-[rgb(var(--brand-a))] bg-[rgb(var(--brand-a))]/15"
               : "border-white/90 bg-black/10",
@@ -211,6 +263,33 @@ export function TemplateSlotEditor({
           + QR boxes are always included
         </span>
       </div>
+
+      {slots.map((s, i) => {
+        const warn = shapeWarning(s, aspect);
+        if (!warn) return null;
+        return (
+          <div
+            key={i}
+            className="mt-2 flex items-start gap-2 rounded-lg border border-amber-300/70 bg-amber-50 p-2 text-xs text-cocoa"
+          >
+            <span aria-hidden>⚠</span>
+            <span className="flex-1">
+              Box {i + 1} is much {warn === "wide" ? "wider" : "taller"} than the
+              photo (photos are square), so a lot of each photo is cropped off
+              {warn === "wide" ? " the top and bottom" : " the sides"}. Guests
+              can zoom and move their photo to choose what shows, but a box
+              closer to square keeps more of it.
+            </span>
+            <button
+              type="button"
+              onClick={() => emit(i, squared(s, aspect))}
+              className="shrink-0 rounded-full border border-amber-400 bg-white px-3 py-1 font-semibold"
+            >
+              Make square
+            </button>
+          </div>
+        );
+      })}
     </div>
   );
 }

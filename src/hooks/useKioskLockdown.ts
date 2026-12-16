@@ -8,6 +8,8 @@ import {
   isFullscreen,
   releaseWakeLock,
 } from "@/lib/kiosk";
+import { isAndroidApp } from "@/lib/native";
+import { nativeSetOrientation } from "@/lib/native/kiosk";
 
 /**
  * Kiosk lockdown — keeps a public booth on the booth.
@@ -26,6 +28,7 @@ export function useKioskLockdown() {
   const kioskMode = useSettings((s) => s.kioskMode);
   const keepAwake = useSettings((s) => s.keepAwake);
   const adminOpen = useSettings((s) => s.adminOpen);
+  const screenOrientation = useSettings((s) => s.screenOrientation);
 
   // 1. Screen wake lock — re-acquired when the tab comes back to the front,
   //    since the browser drops the lock whenever the page is hidden.
@@ -44,6 +47,13 @@ export function useKioskLockdown() {
       releaseWakeLock();
     };
   }, [keepAwake]);
+
+  // Screen orientation (Android app). Re-applied whenever the setting changes,
+  // including when saved settings finish loading at startup — the manifest
+  // opens the app in portrait until then.
+  useEffect(() => {
+    if (isAndroidApp()) void nativeSetOrientation(screenOrientation);
+  }, [screenOrientation]);
 
   // 2. Fullscreen guard.
   useEffect(() => {

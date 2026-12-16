@@ -7,6 +7,7 @@ const BOOTH_COMMANDS: &[&str] = &[
   // Kiosk
   "set_immersive",
   "set_keep_awake",
+  "set_orientation",
   // Licensing (src/lib/license.ts)
   "device_info",
   // Output

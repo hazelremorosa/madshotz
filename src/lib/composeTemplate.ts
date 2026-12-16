@@ -1,10 +1,12 @@
 import type { CapturedPhoto, EventTemplate, TemplateSlot } from "@/types";
 import { qrMatrixSync } from "@/lib/qr";
 import { DeliveryService } from "@/lib/delivery";
+import { drawPhotoInBox } from "@/lib/photoCrop";
 
 /**
  * Composites guest photos into a designed template: the finished design is drawn
- * first, then each captured photo is cover-fit into its slot rectangle on top.
+ * first, then each captured photo is cover-fit into its slot rectangle on top,
+ * framed the way the guest set it in Adjust photos (`drawPhotoInBox`).
  * The design's art/text lives in the margins around the slots, so it stays
  * visible. Output is the full landscape design as a JPEG data URL.
  */
@@ -18,30 +20,6 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-/** Draws `img` to fill (x,y,w,h), cropping overflow — same as the receipt. */
-function drawCover(
-  ctx: CanvasRenderingContext2D,
-  img: HTMLImageElement,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-) {
-  const ir = img.width / img.height;
-  const tr = w / h;
-  let sw = img.width;
-  let sh = img.height;
-  let sx = 0;
-  let sy = 0;
-  if (ir > tr) {
-    sw = img.height * tr;
-    sx = (img.width - sw) / 2;
-  } else {
-    sh = img.width / tr;
-    sy = (img.height - sh) / 2;
-  }
-  ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
-}
 
 interface TemplateComposeOpts {
   template: EventTemplate;
@@ -134,7 +112,7 @@ export async function composeTemplate(
     ctx.rect(x, y, w, h);
     ctx.clip();
     ctx.filter = filterCss && filterCss !== "none" ? filterCss : "none";
-    drawCover(ctx, img, x, y, w, h);
+    drawPhotoInBox(ctx, img, x, y, w, h, photos[i]?.crop);
     ctx.filter = "none";
     ctx.restore();
   }

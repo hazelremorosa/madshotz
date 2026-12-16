@@ -9,6 +9,7 @@ import type {
 import { qrMatrixSync } from "@/lib/qr";
 import { DeliveryService } from "@/lib/delivery";
 import { receiptFooter, receiptHeader } from "@/store/settings";
+import { drawPhotoInBox } from "@/lib/photoCrop";
 
 interface ComposeOpts {
   photos: CapturedPhoto[];
@@ -99,29 +100,6 @@ function shapePath(
   pathRounded(ctx, x, y, w, h, r, r, r, r);
 }
 
-function drawCover(
-  ctx: CanvasRenderingContext2D,
-  img: HTMLImageElement,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-) {
-  const ir = img.width / img.height;
-  const tr = w / h;
-  let sw = img.width;
-  let sh = img.height;
-  let sx = 0;
-  let sy = 0;
-  if (ir > tr) {
-    sw = img.height * tr;
-    sx = (img.width - sw) / 2;
-  } else {
-    sh = img.width / tr;
-    sy = (img.height - sh) / 2;
-  }
-  ctx.drawImage(img, sx, sy, sw, sh, x, y, w, h);
-}
 
 /** Paints the frame mat (solid color or pattern) inside a rounded rect. */
 function drawMat(
@@ -222,6 +200,33 @@ function frameRects(
   return rects;
 }
 
+/**
+ * The receipt's canvas geometry: paper size, header/footer bands and one
+ * rectangle per shot. Shared by `composeReceipt` (the print) and
+ * `receiptShotAspects` (the Adjust photos editor), so the box a guest frames
+ * in is exactly the box that prints.
+ */
+function receiptGeometry(layout: LayoutDef) {
+  const W = 760;
+  const H = Math.round(W / layout.paperAspect);
+  const pad = Math.round(W * 0.06);
+  const headerH = Math.round(W * 0.16);
+  const footerH = Math.round(W * 0.28);
+  const matPad = Math.round(W * 0.03);
+  const cx = pad + matPad;
+  const cy = headerH + matPad;
+  const cw = W - pad * 2 - matPad * 2;
+  const ch = H - headerH - footerH - matPad * 2;
+  const gap = Math.round(W * 0.022);
+  const rects = frameRects(layout.kind, layout.shots, cx, cy, cw, ch, gap);
+  return { W, H, pad, headerH, footerH, rects };
+}
+
+/** Width ÷ height of each shot's box on the printed receipt, in shot order. */
+export function receiptShotAspects(layout: LayoutDef): number[] {
+  return receiptGeometry(layout).rects.map((r) => r.w / r.h);
+}
+
 /** Renders the receipt composite to a PNG data URL. */
 export async function composeReceipt(opts: ComposeOpts): Promise<string> {
   const {
@@ -236,8 +241,7 @@ export async function composeReceipt(opts: ComposeOpts): Promise<string> {
     overlaySvg,
     hideHeader,
   } = opts;
-  const W = 760;
-  const H = Math.round(W / layout.paperAspect);
+  const { W, H, pad, headerH, footerH, rects } = receiptGeometry(layout);
   const canvas = document.createElement("canvas");
   canvas.width = W;
   canvas.height = H;
@@ -248,20 +252,6 @@ export async function composeReceipt(opts: ComposeOpts): Promise<string> {
   ctx.fillRect(0, 0, W, H);
   // Frame color/pattern — fills the whole strip, not just behind the photos.
   drawMat(ctx, frameStyle, 0, 0, W, H, 0);
-
-  const pad = Math.round(W * 0.06);
-  const headerH = Math.round(W * 0.16);
-  const footerH = Math.round(W * 0.28);
-  const matX = pad;
-  const matY = headerH;
-  const matW = W - pad * 2;
-  const matH = H - headerH - footerH;
-  const matPad = Math.round(W * 0.03);
-  const cx = matX + matPad;
-  const cy = matY + matPad;
-  const cw = matW - matPad * 2;
-  const ch = matH - matPad * 2;
-  const gap = Math.round(W * 0.022);
 
   const dark = !!frameStyle.dark;
   const ink = dark ? "#fdf6ee" : "#4a3a44";
@@ -284,7 +274,6 @@ export async function composeReceipt(opts: ComposeOpts): Promise<string> {
   dashed(ctx, pad, headerH - 10, W - pad, headerH - 10, dark);
 
   // Photos (shaped).
-  const rects = frameRects(layout.kind, layout.shots, cx, cy, cw, ch, gap);
   const imgs = await Promise.all(photos.map((p) => loadImage(p.dataUrl)));
   for (let i = 0; i < rects.length; i++) {
     const r = rects[i];
@@ -293,7 +282,7 @@ export async function composeReceipt(opts: ComposeOpts): Promise<string> {
     ctx.clip();
     if (imgs[i]) {
       ctx.filter = filterCss && filterCss !== "none" ? filterCss : "none";
-      drawCover(ctx, imgs[i], r.x, r.y, r.w, r.h);
+      drawPhotoInBox(ctx, imgs[i], r.x, r.y, r.w, r.h, photos[i]?.crop);
       ctx.filter = "none";
     } else {
       ctx.fillStyle = "#efe7dc";

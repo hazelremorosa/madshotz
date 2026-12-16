@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { motion } from "framer-motion";
 import { useSession } from "@/store/session";
 import { copyLimits, overlayOpts, sheetsFor, twoUpFor, useSettings } from "@/store/settings";
@@ -10,6 +11,7 @@ import { Receipt } from "@/components/Receipt";
 import { TemplateComposite } from "@/components/TemplateComposite";
 import { staticItems } from "@/components/StaticItems";
 import { Button } from "@/components/ui/Button";
+import { PhotoAdjuster } from "@/components/PhotoAdjuster";
 import { formatDate } from "@/lib/date";
 
 export function PreviewScreen() {
@@ -39,6 +41,8 @@ export function PreviewScreen() {
   const frameBg = FRAME_STYLE_BY_ID(frameStyleId).bg;
   const frameOverlay = resolveOverlaySrc(overlayId, layout.paperAspect, customFrames, overlayOpts());
   const template = activeTemplate();
+  const adjustEnabled = useSettings((s) => s.photoAdjustEnabled);
+  const [adjusting, setAdjusting] = useState(false);
   // Back leads to whichever step actually preceded this one — the flow drops
   // any the host switched off, so it's never a screen the guest didn't see.
   const back = prevScreen("preview");
@@ -90,6 +94,23 @@ export function PreviewScreen() {
           )}
         </motion.div>
       </div>
+
+      {adjustEnabled && photos.length > 0 && (
+        <motion.button
+          type="button"
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.45 }}
+          onClick={() => setAdjusting(true)}
+          className="glass flex items-center gap-2 rounded-full px-5 py-2.5 text-sm font-semibold text-cocoa shadow-glass active:scale-95"
+        >
+          🔍 Adjust photos
+        </motion.button>
+      )}
+
+      {adjusting && (
+        <PhotoAdjuster filterCss={filterCss} onClose={() => setAdjusting(false)} />
+      )}
 
       {showCopies && (
         <motion.div

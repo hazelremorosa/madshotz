@@ -29,7 +29,10 @@
         android:theme="@style/Theme.mad_shots"
         android:usesCleartextTraffic="${usesCleartextTraffic}">
         <!-- sensorPortrait: portrait either way up, so the tablet can sit in a
-             stand with its charging port at the top or the bottom. -->
+             stand with its charging port at the top or the bottom. This is only
+             the start-up default: Admin → Kiosk lockdown → Screen orientation
+             (BoothPlugin.setOrientation) switches to landscape or auto-rotate
+             once settings load. -->
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode"
             android:launchMode="singleTask"

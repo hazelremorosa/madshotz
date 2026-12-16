@@ -264,6 +264,7 @@ export interface BoothConfig {
   photoShapeEnabled: boolean;
   frameStyleEnabled: boolean;
   stickersEnabled: boolean;
+  photoAdjustEnabled: boolean;
   defaultOverlayId: string;
   guestCanChangeOverlay: boolean;
   customFrames: CustomFrame[];
@@ -280,6 +281,9 @@ export interface BoothConfig {
   eventSubtitle: string;
   eventTemplateId: string | null;
 }
+
+/** Admin → Kiosk lockdown → Screen orientation (Android app only). */
+export type ScreenOrientationMode = "portrait" | "landscape" | "auto";
 
 /** A host-saved, named event configuration ("Wedding of A&B"). */
 export interface EventPreset {
@@ -338,6 +342,8 @@ export interface SettingsState {
   frameStyleEnabled: boolean;
   /** "Decorate" — the sticker and text editor. */
   stickersEnabled: boolean;
+  /** "Adjust photos" on the Preview screen — guests zoom/move each photo in its box. */
+  photoAdjustEnabled: boolean;
 
   // ── Frame overlay ─────────────────────────────────────────────────────────
   /** Host-uploaded PNG frame overlays, offered alongside the built-in ones. */
@@ -502,6 +508,13 @@ export interface SettingsState {
   // ── Kiosk ─────────────────────────────────────────────────────────────────
   kioskMode: boolean;
   keepAwake: boolean;
+  /**
+   * How the Android app holds the screen. Portrait/landscape lock it (either
+   * way up) whatever the tablet's auto-rotate switch says; "auto" follows that
+   * switch. Kiosk hardware, so not in `BoothConfig`: it's about how this
+   * tablet is mounted, and loading an event must never spin the screen.
+   */
+  screenOrientation: ScreenOrientationMode;
 
   /** NOT persisted — true while the admin panel overlay is open. */
   adminOpen: boolean;
@@ -544,6 +557,7 @@ const DEFAULTS = {
   photoShapeEnabled: false,
   frameStyleEnabled: true,
   stickersEnabled: true,
+  photoAdjustEnabled: true,
 
   customFrames: [] as CustomFrame[],
   defaultOverlayId: "film",
@@ -629,6 +643,7 @@ const DEFAULTS = {
 
   kioskMode: false,
   keepAwake: true,
+  screenOrientation: "portrait" as ScreenOrientationMode,
 };
 
 let uploadSeq = 0;
@@ -725,6 +740,7 @@ export const useSettings = create<SettingsState>()(
           "photoShapeEnabled",
           "frameStyleEnabled",
           "stickersEnabled",
+          "photoAdjustEnabled",
           "guestCanChangeOverlay",
           "soundOn",
           "idleTimeoutSec",
@@ -971,6 +987,7 @@ export function snapshotConfig(): BoothConfig {
     photoShapeEnabled: s.photoShapeEnabled,
     frameStyleEnabled: s.frameStyleEnabled,
     stickersEnabled: s.stickersEnabled,
+    photoAdjustEnabled: s.photoAdjustEnabled,
     defaultOverlayId: s.defaultOverlayId,
     guestCanChangeOverlay: s.guestCanChangeOverlay,
     customFrames: s.customFrames.map((f) => ({ ...f })),

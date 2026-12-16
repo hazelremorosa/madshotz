@@ -9,6 +9,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ActivityInfo
 import android.graphics.BitmapFactory
 import android.hardware.usb.UsbManager
 import android.media.MediaScannerConnection
@@ -128,6 +129,28 @@ class BoothPlugin(private val activity: Activity) : Plugin(activity) {
       controller.hide(WindowInsetsCompat.Type.systemBars())
     } else {
       controller.show(WindowInsetsCompat.Type.systemBars())
+    }
+  }
+
+  /**
+   * Admin → Kiosk lockdown → Screen orientation.
+   * portrait / landscape: either way up (the tablet can sit in its stand with
+   * the port on either side) regardless of the auto-rotate switch, so a guest
+   * tipping the tablet can't flip the booth. auto: follows the tablet's own
+   * auto-rotate setting. The manifest starts the app in portrait; the saved
+   * choice is applied as soon as settings load.
+   */
+  @Command
+  fun setOrientation(invoke: Invoke) {
+    val mode = invoke.getArgs().optString("mode", "portrait")
+    val requested = when (mode) {
+      "landscape" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+      "auto" -> ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+      else -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+    }
+    activity.runOnUiThread {
+      activity.requestedOrientation = requested
+      invoke.resolve()
     }
   }
 

@@ -33,6 +33,7 @@ import {
   startingOverlay,
   useSettings,
   type BoothConfig,
+  type ScreenOrientationMode,
 } from "@/store/settings";
 import {
   FRAME_MAX_DIM,
@@ -92,6 +93,7 @@ import { enterFullscreen, isFullscreen, wakeLockSupported } from "@/lib/kiosk";
 import { DeliveryService, drainUploadQueue } from "@/lib/delivery";
 import { useUploadQueue } from "@/lib/uploadQueue";
 import { useOnlineStatus } from "@/hooks/useOnlineStatus";
+import { isAndroidApp } from "@/lib/native";
 import {
   Chip,
   Row,
@@ -1663,6 +1665,16 @@ function GuestStepsSection() {
         />
       </Row>
       <Row
+        label="Adjust photos"
+        hint="A button on the final preview where guests zoom and move each photo inside its box."
+      >
+        <Toggle
+          label="Adjust photos"
+          checked={s.photoAdjustEnabled}
+          onChange={(v) => set("photoAdjustEnabled", v)}
+        />
+      </Row>
+      <Row
         label="Frame design"
         hint="The colour and pattern swatches on the Frames screen."
       >
@@ -2112,6 +2124,7 @@ function EventTemplateSection({
                   <div className="mt-2">
                     <TemplateSlotEditor
                       image={t.image}
+                      aspect={t.aspect}
                       slots={t.slots}
                       brandSlot={t.brandSlot}
                       qrSlot={t.qrSlot}
@@ -2329,6 +2342,7 @@ function FrameOverlaySection({ onToast }: { onToast: (msg: string) => void }) {
 function KioskSection({ onToast }: { onToast: (msg: string) => void }) {
   const kioskMode = useSettings((st) => st.kioskMode);
   const keepAwake = useSettings((st) => st.keepAwake);
+  const screenOrientation = useSettings((st) => st.screenOrientation);
   const set = useSettings((st) => st.set);
 
   return (
@@ -2359,6 +2373,27 @@ function KioskSection({ onToast }: { onToast: (msg: string) => void }) {
           label="Keep the screen awake"
           checked={keepAwake}
           onChange={(v) => set("keepAwake", v)}
+        />
+      </Row>
+      <Row
+        label="Screen orientation"
+        hint={
+          !isAndroidApp()
+            ? "Only in the Android app. In a browser, use the device's own rotation setting."
+            : screenOrientation === "auto"
+              ? "Follows the tablet's auto-rotate switch. A guest tipping the tablet can flip the booth."
+              : `Locked ${screenOrientation}, either way up, whatever auto-rotate says.`
+        }
+        stacked
+      >
+        <Segmented
+          value={screenOrientation}
+          onChange={(v) => set("screenOrientation", v as ScreenOrientationMode)}
+          options={[
+            { value: "portrait", label: "Portrait" },
+            { value: "landscape", label: "Landscape" },
+            { value: "auto", label: "Auto-rotate" },
+          ]}
         />
       </Row>
       <Row label="Fullscreen" hint="Re-enters automatically on the next tap in kiosk mode.">
