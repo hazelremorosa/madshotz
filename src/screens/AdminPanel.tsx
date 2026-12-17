@@ -57,6 +57,7 @@ import {
 } from "@/store/events";
 import { composeTemplate } from "@/lib/composeTemplate";
 import { BACKUP_LOCATION, exportEventsBackup, importEventsBackup } from "@/lib/eventBackup";
+import { printCountFor, usePrintStats } from "@/store/printStats";
 import { useFlowSteps } from "@/lib/flow";
 import {
   ARCHIVE_LOCATION,
@@ -762,6 +763,65 @@ function PaletteSection() {
   );
 }
 
+// ── Print counter (per event) ───────────────────────────────────────────────
+
+/**
+ * "🖨 52 prints · 26 sheets" under an event (or the Standard Booth), with a
+ * two-tap Reset so a stray tap can't wipe an event's count.
+ */
+function PrintCountLine({
+  eventId,
+  onToast,
+}: {
+  eventId: string | null;
+  onToast: (msg: string) => void;
+}) {
+  const byEvent = usePrintStats((st) => st.byEvent);
+  const reset = usePrintStats((st) => st.reset);
+  const [confirming, setConfirming] = useState(false);
+  const { prints, sheets, lastAt } = printCountFor(byEvent, eventId);
+
+  useEffect(() => {
+    if (!confirming) return;
+    const t = window.setTimeout(() => setConfirming(false), 4000);
+    return () => window.clearTimeout(t);
+  }, [confirming]);
+
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+  return (
+    <div className="mt-1 flex items-center gap-2 px-1 text-xs text-cocoa/60">
+      <span className="flex-1">
+        🖨 {plural(prints, "print", "prints")}
+        {sheets !== prints && ` · ${plural(sheets, "sheet", "sheets")}`}
+        {lastAt > 0 && (
+          <span className="text-cocoa/40">
+            {" "}
+            · last {new Date(lastAt).toLocaleString([], { dateStyle: "medium", timeStyle: "short" })}
+          </span>
+        )}
+      </span>
+      {prints > 0 && (
+        <button
+          type="button"
+          onClick={() => {
+            if (!confirming) return setConfirming(true);
+            reset(eventId);
+            setConfirming(false);
+            onToast("Print count reset");
+          }}
+          className={cn(
+            "rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-colors",
+            confirming ? "bg-red-50 text-red-600" : "text-cocoa/50",
+          )}
+        >
+          {confirming ? "Tap again to reset" : "Reset"}
+        </button>
+      )}
+    </div>
+  );
+}
+
 // ── Events manager (create / load / manage) ─────────────────────────────────
 
 function EventsManager({ onToast }: { onToast: (msg: string) => void }) {
@@ -855,6 +915,7 @@ function EventsManager({ onToast }: { onToast: (msg: string) => void }) {
   const del = (e: EventRecord) => {
     removeEvent(e.id);
     removeTemplatesForEvent(e.id);
+    usePrintStats.getState().reset(e.id);
     if (activeEventId === e.id) clearActiveEvent();
   };
   const unload = () => {
@@ -988,6 +1049,7 @@ function EventsManager({ onToast }: { onToast: (msg: string) => void }) {
           <div className="text-xs text-cocoa/50">Plain receipt · no event</div>
         </div>
       </button>
+      <PrintCountLine eventId={null} onToast={onToast} />
 
       {events.map((e) => {
         const active = activeEventId === e.id;
@@ -1028,6 +1090,7 @@ function EventsManager({ onToast }: { onToast: (msg: string) => void }) {
                 🗑
               </button>
             </div>
+            <PrintCountLine eventId={e.id} onToast={onToast} />
           </div>
         );
       })}

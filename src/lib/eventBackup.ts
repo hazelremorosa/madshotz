@@ -4,7 +4,8 @@
  * Events live on this device only (IndexedDB, no cloud copy), so this file is
  * their backup: export before an app reinstall, a "Clear storage", or moving
  * to a new tablet, then import it there. Photos and booth settings are not in
- * it — only the events list and the uploaded event templates.
+ * it — only the events list, the uploaded event templates and their print
+ * counts.
  *
  * Import MERGES: an event or template with the same id is replaced by the
  * file's copy, everything else on the device is kept. Nothing is ever deleted.
@@ -13,6 +14,7 @@
 import type { EventTemplate } from "@/types";
 import { useEvents, type EventRecord } from "@/store/events";
 import { useTemplates } from "@/store/templates";
+import { usePrintStats, type PrintCount } from "@/store/printStats";
 import { isAndroidApp } from "@/lib/native";
 import { bytesToBase64, native } from "@/lib/native/platform";
 
@@ -25,6 +27,8 @@ interface BackupFile {
   exportedAt: string;
   events: EventRecord[];
   templates: EventTemplate[];
+  /** Print counts per event (Admin → Events). Absent in older backups. */
+  printStats?: Record<string, PrintCount>;
 }
 
 /** Where an exported backup lands, for the Admin copy. */
@@ -50,6 +54,7 @@ export async function exportEventsBackup(): Promise<{ filename: string; events: 
     exportedAt: new Date().toISOString(),
     events: useEvents.getState().events,
     templates: useTemplates.getState().templates,
+    printStats: usePrintStats.getState().byEvent,
   };
   const json = JSON.stringify(file);
   const name = filename();
@@ -128,6 +133,17 @@ export async function importEventsBackup(
   useTemplates.setState((s) => ({
     templates: [...templates, ...s.templates.filter((t) => !tplIds.has(t.id))],
   }));
+
+  // Print counts: the file's count replaces this device's for the same event.
+  if (data.printStats && typeof data.printStats === "object") {
+    const ok = (n: unknown) => typeof n === "number" && Number.isFinite(n) && n >= 0;
+    const counts = Object.fromEntries(
+      Object.entries(data.printStats).filter(
+        ([, c]) => c && ok(c.prints) && ok(c.sheets) && ok(c.lastAt),
+      ),
+    );
+    usePrintStats.setState((s) => ({ byEvent: { ...s.byEvent, ...counts } }));
+  }
 
   return { events: events.length, templates: templates.length };
 }

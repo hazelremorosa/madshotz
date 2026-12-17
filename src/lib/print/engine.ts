@@ -14,6 +14,7 @@ import { escposImageJob } from "./escpos";
 import { renderPage, testPage } from "./layout";
 import * as nativePrint from "./native";
 import { useSession } from "@/store/session";
+import { usePrintStats } from "@/store/printStats";
 import {
   defaultPaperId,
   isStripLayout,
@@ -550,7 +551,16 @@ export const usePrinter = create<PrinterState>()((set, get) => {
         // Nothing chosen yet is "printing off", not an error in front of a guest.
         if (!settings().printEnabled || !settings().printer || !dataUrl)
           return false;
-        return run(dataUrl, dataUrl);
+        // Read who/how much NOW: the printer can take a minute to confirm, and
+        // by then the next guest may be picking a different layout or copies.
+        const eventId = settings().activeEventId;
+        const prints = copiesNow();
+        const sheets = sheetsNow();
+        const ok = await run(dataUrl, dataUrl);
+        // Only confirmed prints count (a Retry only follows a failure, so a
+        // job is never counted twice). Test pages never come through here.
+        if (ok) usePrintStats.getState().record(eventId, prints, sheets);
+        return ok;
       }),
 
     printTest: () =>
