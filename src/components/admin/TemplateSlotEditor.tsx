@@ -148,6 +148,28 @@ export function TemplateSlotEditor({
     onChange({ slots: [...slots, { x: 0.28 + off, y: 0.28 + off, w: 0.4, h: 0.34 }] });
     setSel(slots.length);
   };
+  /**
+   * Same-size copy of a photo box, added as the last photo. Placed just right
+   * of the original if it fits on the design, else just below, else nudged.
+   */
+  const duplicateBox = (i: number) => {
+    const s = slots[i];
+    const gap = 0.02;
+    const fits = (x: number, y: number) =>
+      x >= 0 && y >= 0 && x + s.w <= 1 && y + s.h <= 1;
+    let x = s.x + s.w + gap;
+    let y = s.y;
+    if (!fits(x, y)) {
+      x = s.x;
+      y = s.y + s.h + gap;
+    }
+    if (!fits(x, y)) {
+      x = clamp(s.x + 0.04, 0, 1 - s.w);
+      y = clamp(s.y + 0.04, 0, 1 - s.h);
+    }
+    onChange({ slots: [...slots, { ...s, x, y }] });
+    setSel(slots.length);
+  };
   const removeBox = (i: number) => {
     onChange({ slots: slots.filter((_, j) => j !== i) });
     setSel(null);
@@ -178,6 +200,7 @@ export function TemplateSlotEditor({
     extraCls: string,
     resizeCls: string,
     removable?: () => void,
+    duplicable?: () => void,
   ) => (
     <div
       onPointerDown={(e) => startMove(e, t)}
@@ -203,6 +226,18 @@ export function TemplateSlotEditor({
           className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-red-500 text-[11px] font-bold text-white shadow"
         >
           ×
+        </button>
+      )}
+      {on && duplicable && (
+        <button
+          type="button"
+          aria-label="Duplicate box"
+          title="Duplicate (same size)"
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={duplicable}
+          className="absolute right-7 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-white text-[12px] font-bold text-cocoa shadow"
+        >
+          ⧉
         </button>
       )}
       {on && (
@@ -253,6 +288,7 @@ export function TemplateSlotEditor({
               : "border-white/90 bg-black/10",
             "border-[rgb(var(--brand-a))]",
             () => removeBox(i),
+            () => duplicateBox(i),
           ),
         )}
 
