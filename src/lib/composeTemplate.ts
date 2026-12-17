@@ -117,9 +117,11 @@ export async function composeTemplate(
     ctx.restore();
   }
 
-  // Branding + QR — reserved in every template, positionable per template.
-  if (template.brandSlot) drawBrand(ctx, template.brandSlot, W, H);
-  if (template.qrSlot) drawQr(ctx, template.qrSlot, W, H, code ?? "PREVIEW");
+  // Branding + QR — on by default, positionable and removable per template.
+  if (template.brandSlot && template.showBrand !== false)
+    drawBrand(ctx, template.brandSlot, W, H);
+  if (template.qrSlot && template.showQr !== false)
+    drawQr(ctx, template.qrSlot, W, H, code ?? "PREVIEW");
 
   return canvas.toDataURL("image/jpeg", 0.9);
 }

@@ -147,4 +147,8 @@ export interface EventTemplate {
   brandSlot: TemplateSlot;
   /** Where the QR code is drawn (positionable). */
   qrSlot: TemplateSlot;
+  /** Draw the MAD SHOTS branding. Absent = shown (templates made before this option). */
+  showBrand?: boolean;
+  /** Draw the QR code. Absent = shown (templates made before this option). */
+  showQr?: boolean;
 }

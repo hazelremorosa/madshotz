@@ -2124,7 +2124,7 @@ function EventTemplateSection({
     <Section
       emoji="🖼️"
       title="Event template"
-      note="Upload your finished landscape design, then drag boxes onto the photo slots. The MAD SHOTS + QR boxes are always included; drag them anywhere. Box count = number of shots."
+      note="Upload your finished landscape design, then drag boxes onto the photo slots. The MAD SHOTS + QR boxes are on by default: drag them anywhere, or remove them. Box count = number of shots."
     >
       <input
         ref={inputRef}
@@ -2191,6 +2191,8 @@ function EventTemplateSection({
                       slots={t.slots}
                       brandSlot={t.brandSlot}
                       qrSlot={t.qrSlot}
+                      showBrand={t.showBrand !== false}
+                      showQr={t.showQr !== false}
                       onChange={(patch) => updateTemplate(t.id, patch)}
                     />
                     <TemplatePreview template={t} />

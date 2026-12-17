@@ -13,10 +13,16 @@ interface Props {
   slots: TemplateSlot[];
   brandSlot: TemplateSlot;
   qrSlot: TemplateSlot;
+  /** Draw the MAD SHOTS box (default on). */
+  showBrand: boolean;
+  /** Draw the QR box (default on). */
+  showQr: boolean;
   onChange: (patch: {
     slots?: TemplateSlot[];
     brandSlot?: TemplateSlot;
     qrSlot?: TemplateSlot;
+    showBrand?: boolean;
+    showQr?: boolean;
   }) => void;
 }
 
@@ -80,6 +86,8 @@ export function TemplateSlotEditor({
   slots,
   brandSlot,
   qrSlot,
+  showBrand,
+  showQr,
   onChange,
 }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -145,9 +153,21 @@ export function TemplateSlotEditor({
     setSel(null);
   };
 
-  const specials: { t: "brand" | "qr"; slot: TemplateSlot; label: string; cls: string }[] = [
-    { t: "brand", slot: brandSlot, label: "MAD SHOTS", cls: "border-amber-400 bg-amber-400/20" },
-    { t: "qr", slot: qrSlot, label: "QR", cls: "border-cocoa/70 bg-cocoa/20" },
+  /** Turn the MAD SHOTS or QR box on/off. Its position is kept for when it comes back. */
+  const setShown = (t: "brand" | "qr", on: boolean) => {
+    onChange(t === "brand" ? { showBrand: on } : { showQr: on });
+    if (!on && sel === t) setSel(null);
+  };
+
+  const specials: {
+    t: "brand" | "qr";
+    slot: TemplateSlot;
+    label: string;
+    cls: string;
+    shown: boolean;
+  }[] = [
+    { t: "brand", slot: brandSlot, label: "MAD SHOTS", cls: "border-amber-400 bg-amber-400/20", shown: showBrand },
+    { t: "qr", slot: qrSlot, label: "QR", cls: "border-cocoa/70 bg-cocoa/20", shown: showQr },
   ];
 
   const box = (
@@ -236,18 +256,21 @@ export function TemplateSlotEditor({
           ),
         )}
 
-        {specials.map(({ t, slot, label, cls }) =>
-          box(
-            t,
-            slot,
-            sel === t,
-            <span className="pointer-events-none absolute inset-0 flex items-center justify-center text-[10px] font-bold uppercase tracking-wider text-cocoa/80">
-              {label}
-            </span>,
-            cls,
-            "border-amber-400",
-          ),
-        )}
+        {specials
+          .filter((sp) => sp.shown)
+          .map(({ t, slot, label, cls }) =>
+            box(
+              t,
+              slot,
+              sel === t,
+              <span className="pointer-events-none absolute inset-0 flex items-center justify-center text-[10px] font-bold uppercase tracking-wider text-cocoa/80">
+                {label}
+              </span>,
+              cls,
+              "border-amber-400",
+              () => setShown(t, false),
+            ),
+          )}
       </div>
 
       <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -259,10 +282,35 @@ export function TemplateSlotEditor({
           + Add photo box
         </button>
         <span className="text-xs text-cocoa/50">
-          {slots.length} photo{slots.length === 1 ? "" : "s"} · the amber MAD SHOTS
-          + QR boxes are always included
+          {slots.length} photo{slots.length === 1 ? "" : "s"}
         </span>
       </div>
+
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <span className="text-xs text-cocoa/60">On the print:</span>
+        {specials.map(({ t, label, shown }) => (
+          <button
+            key={t}
+            type="button"
+            aria-pressed={shown}
+            onClick={() => setShown(t, !shown)}
+            className={cn(
+              "rounded-full border px-3 py-1 text-xs font-semibold transition-colors",
+              shown
+                ? "border-amber-400 bg-amber-50 text-cocoa"
+                : "border-cocoa/15 bg-white text-cocoa/40 line-through",
+            )}
+          >
+            {shown ? "✓" : "+"} {label}
+          </button>
+        ))}
+      </div>
+      {!showQr && (
+        <div className="mt-2 rounded-lg border border-cocoa/10 bg-cocoa/5 p-2 text-xs text-cocoa/70">
+          No QR on the print: guests can still scan the QR shown on screen
+          after printing, but the paper won't link to their photos.
+        </div>
+      )}
 
       {slots.map((s, i) => {
         const warn = shapeWarning(s, aspect);
